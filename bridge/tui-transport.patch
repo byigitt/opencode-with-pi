@@ -1,0 +1,37 @@
+diff --git a/packages/opencode/src/cli/cmd/tui.ts b/packages/opencode/src/cli/cmd/tui.ts
+index ed2e46a..8fbfe8d 100644
+--- a/packages/opencode/src/cli/cmd/tui.ts
++++ b/packages/opencode/src/cli/cmd/tui.ts
+@@ -192,17 +192,25 @@ export const TuiThreadCommand = cmd({
+         network.port !== 0 ||
+         network.hostname !== "127.0.0.1"
+ 
+-      const transport = external
++      // picode: when a bridge URL is provided, connect the real TUI to it
++      // (pi-backed) instead of opencode's own worker server.
++      const transport = process.env.PICODE_BRIDGE_URL
+         ? {
+-            url: (await client.call("server", network)).url,
++            url: process.env.PICODE_BRIDGE_URL,
+             fetch: undefined,
+             events: undefined,
+           }
+-        : {
+-            url: "http://opencode.internal",
+-            fetch: createWorkerFetch(client),
+-            events: createEventSource(client),
+-          }
++        : external
++          ? {
++              url: (await client.call("server", network)).url,
++              fetch: undefined,
++              events: undefined,
++            }
++          : {
++              url: "http://opencode.internal",
++              fetch: createWorkerFetch(client),
++              events: createEventSource(client),
++            }
+ 
+       try {
+         await validateSession({

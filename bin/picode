@@ -1,0 +1,95 @@
+#!/bin/sh
+# picode — opencode looks, pi speed.
+#
+# Thin launcher around the `pi` coding agent. picode runs pi in its own clean
+# config dir (~/.picode/agent) so it looks like opencode instead of inheriting
+# your personal pi look (startup banner, status islands, companions, ...). It
+# still uses your Claude Code login by sharing pi's auth.json, and defaults to
+# Claude unless you say otherwise.
+#
+# Everything after is passed straight through to pi, e.g.:
+#   picode "refactor this module"
+#   picode --model claude-sonnet-4-6 -c
+#   picode --print "list the TODOs"
+#
+# Overrides:
+#   PICODE_PROVIDER          provider for the default model (default: anthropic)
+#   PICODE_MODEL             default model id          (default: claude-sonnet-4-5)
+#   PICODE_NO_DEFAULT_MODEL  set to 1 to never inject a default model
+#   PICODE_CODING_AGENT_DIR  picode's config dir       (default: ~/.picode/agent)
+#   PICODE_SHARE_PI          set to 1 to use your full ~/.pi setup instead
+#                            (keeps your skills/extensions, but then looks like pi)
+set -eu
+
+# --- locate the package root, following symlinks (npm/pnpm bin links) ---
+src="$0"
+while [ -L "$src" ]; do
+	dir="$(cd -P "$(dirname "$src")" && pwd)"
+	src="$(readlink "$src")"
+	case "$src" in
+		/*) ;;
+		*) src="$dir/$src" ;;
+	esac
+done
+bindir="$(cd -P "$(dirname "$src")" && pwd)"
+pkg="$(cd "$bindir/.." && pwd)"
+
+# --- require pi on PATH ---
+if ! command -v pi >/dev/null 2>&1; then
+	echo "picode: the 'pi' coding agent was not found on your PATH." >&2
+	echo "        Install it first, e.g.:  npm install -g @earendil-works/pi-coding-agent" >&2
+	exit 127
+fi
+
+# --- clean, isolated config so picode looks like opencode (not your pi) ---
+# Seeds a minimal settings.json once and shares your Claude Code auth from pi.
+if [ "${PICODE_SHARE_PI:-0}" != 1 ]; then
+	home="${PICODE_CODING_AGENT_DIR:-$HOME/.picode/agent}"
+	mkdir -p "$home"
+	if [ ! -f "$home/settings.json" ]; then
+		cat >"$home/settings.json" <<-'EOF'
+			{
+			  "quietStartup": true,
+			  "collapseChangelog": true,
+			  "theme": "picode",
+			  "defaultProvider": "anthropic",
+			  "defaultModel": "claude-sonnet-4-5",
+			  "warnings": { "anthropicExtraUsage": false }
+			}
+		EOF
+	fi
+	# Share pi's auth + model registry without clobbering anything picode owns.
+	pihome="$HOME/.pi/agent"
+	for f in auth.json models.json; do
+		if [ -e "$pihome/$f" ] && [ ! -e "$home/$f" ]; then
+			ln -sfn "$pihome/$f" "$home/$f"
+		fi
+	done
+	export PI_CODING_AGENT_DIR="$home"
+fi
+
+# --- decide whether to inject a default model ---
+inject_model=1
+for arg in "$@"; do
+	case "$arg" in
+		--model | --model=* | --provider | --provider=* | --models | --models=*)
+			inject_model=0
+			break
+			;;
+	esac
+done
+
+if [ "$inject_model" = 1 ] && [ "${PICODE_NO_DEFAULT_MODEL:-0}" != 1 ]; then
+	set -- --provider "${PICODE_PROVIDER:-anthropic}" --model "${PICODE_MODEL:-claude-sonnet-4-5}" "$@"
+fi
+
+# --- in shared-pi mode, still skip the user's other extensions so a broken or
+# pi-flavoured one can't crash or clutter picode (our skin is explicit -e). ---
+if [ "${PICODE_SHARE_PI:-0}" = 1 ]; then
+	set -- --no-extensions "$@"
+fi
+
+# --- load the picode theme + skin, then hand off to pi ---
+set -- --theme "$pkg/themes" --extension "$pkg/src/index.ts" "$@"
+
+exec pi "$@"

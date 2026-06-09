@@ -1,0 +1,35 @@
+{
+  "name": "picode",
+  "version": "0.1.0",
+  "description": "A coding agent that looks like opencode, powered by pi. opencode looks, pi speed.",
+  "type": "module",
+  "bin": {
+    "picode": "bin/picode"
+  },
+  "files": [
+    "bin",
+    "src",
+    "themes",
+    "README.md"
+  ],
+  "keywords": [
+    "pi",
+    "opencode",
+    "coding-agent",
+    "tui",
+    "theme",
+    "claude-code"
+  ],
+  "pi": {
+    "themes": [
+      "./themes"
+    ],
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.78.0"
+  },
+  "license": "MIT"
+}

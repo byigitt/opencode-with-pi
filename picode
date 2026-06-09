@@ -1,0 +1,20 @@
+#!/bin/sh
+# picode — opencode's real UI, pi as the brain.
+#
+# Thin entry that runs the bridge engine installed at ~/.picode/opencode
+# (a checkout of opencode + the picode bridge). Everything after is passed
+# through to the engine launcher.
+#
+#   ./picode ~/path/to/project
+#
+# Engine location override: PICODE_ENGINE=/path/to/opencode-checkout
+set -eu
+
+engine="${PICODE_ENGINE:-$HOME/.picode/opencode}"
+if [ ! -x "$engine/picode.sh" ]; then
+	echo "picode: engine not found at $engine" >&2
+	echo "        Set up an opencode checkout with the bridge (see bridge/README.md)," >&2
+	echo "        or set PICODE_ENGINE=/path/to/opencode-checkout." >&2
+	exit 1
+fi
+exec "$engine/picode.sh" "$@"
